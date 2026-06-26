@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<editors>
+
+  <editor id="BOOL_ONLINE">
+    <range uom="2" subset="0,1" />
+    <value id="0" text="Offline" />
+    <value id="1" text="Online" />
+  </editor>
+
+  <editor id="BOOL_MOTION">
+    <range uom="2" subset="0,1" />
+    <value id="0" text="Clear" />
+    <value id="1" text="Motion" />
+  </editor>
+
+  <editor id="BOOL_DETECTION">
+    <range uom="2" subset="0,1" />
+    <value id="0" text="Clear" />
+    <value id="1" text="Detected" />
+  </editor>
+
+</editors>

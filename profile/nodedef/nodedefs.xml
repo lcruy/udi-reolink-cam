@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<nodeDefs>
+
+  <nodeDef id="reolink_ctrl" nodeType="1" programName="Reolink Controller">
+    <editors />
+    <stb>
+      <st id="ST" editor="ST" />
+    </stb>
+    <cmds>
+      <cmd id="DISCOVER" />
+    </cmds>
+  </nodeDef>
+
+  <nodeDef id="reolink_cam" nodeType="2" programName="Reolink Device/Channel">
+    <editors />
+    <stb>
+      <st id="ST" editor="BOOL_ONLINE" />
+      <st id="GV0" editor="BOOL_MOTION" />
+      <st id="GV1" editor="BOOL_DETECTION" />
+      <st id="GV2" editor="BOOL_DETECTION" />
+      <st id="GV3" editor="BOOL_DETECTION" />
+    </stb>
+    <cmds>
+      <cmd id="QUERY" />
+    </cmds>
+  </nodeDef>
+
+</nodeDefs>

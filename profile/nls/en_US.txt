@@ -1,0 +1,15 @@
+# Controller Node
+ND-reolink_ctrl-NAME = Reolink Node Server Controller
+ND-reolink_ctrl-ST = Status
+
+# Camera Node
+ND-reolink_cam-NAME = Reolink Device/Channel
+ND-reolink_cam-ST = Connection Status
+ND-reolink_cam-GV0 = General Motion
+ND-reolink_cam-GV1 = AI Person Detected
+ND-reolink_cam-GV2 = AI Vehicle Detected
+ND-reolink_cam-GV3 = AI Pet Detected
+
+# Commands
+CMD-DISCOVER-NAME = Discover Cameras
+CMD-QUERY-NAME = Query Camera Status

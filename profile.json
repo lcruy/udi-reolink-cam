@@ -1,0 +1,20 @@
+{
+  "name": "Reolink Motion Server",
+  "shortName": "Reolink",
+  "version": "1.0.0",
+  "description": "Captures instant motion and AI detection events from Reolink cameras using hybrid webhook listeners and long-polling.",
+  "author": "Custom Developer",
+  "license": "MIT",
+  "repository": "https://github.com",
+  "language": "python3",
+  "executable": "reolink_server.py",
+  "api": "ws",
+  "profile_version": "1.0.0",
+  "install": "pip3 install reolink-aio aiohttp udi_interface",
+  "customParams": {
+    "eisy_ip": "192.168.1.100",
+    "cam1_ip": "192.168.1.50",
+    "cam1_user": "admin",
+    "cam1_password": "yourpassword"
+  }
+}
