@@ -1,0 +1,55 @@
+# Controller Node
+ND-controller-NAME = Reolink Node Server Controller
+ND-controller-ICON = GenericCtl
+ST-controller-ST-NAME = Plugin Status
+
+# Camera Node
+ND-reolink_cam-NAME = Reolink Device/Channel
+ND-reolink_cam-ICON = Camera
+ST-reolink_cam-ST-NAME = Connection Status
+ST-reolink_cam-GV0-NAME = General Motion
+ST-reolink_cam-GV1-NAME = Human Detected
+ST-reolink_cam-GV2-NAME = Vehicle Detected
+ST-reolink_cam-GV3-NAME = Animal Detected
+ST-reolink_cam-GV4-NAME = Last Detection Type
+ST-reolink_cam-GV5-NAME = Detection Timer Seconds
+ST-reolink_cam-GV6-NAME = Last Duration Seconds
+ST-reolink_cam-GV7-NAME = Last Start Time HHMMSS
+ST-reolink_cam-GV8-NAME = Last Finish Time HHMMSS
+ST-reolink_cam-GV9-NAME = Start Hour
+ST-reolink_cam-GV10-NAME = Start Minute
+ST-reolink_cam-GV11-NAME = Start Second
+ST-reolink_cam-GV12-NAME = Finish Hour
+ST-reolink_cam-GV13-NAME = Finish Minute
+ST-reolink_cam-GV14-NAME = Finish Second
+ST-reolink_cam-GV15-NAME = Motion Detection Enabled
+ST-reolink_cam-GV16-NAME = AI Person Supported
+ST-reolink_cam-GV17-NAME = AI Vehicle Supported
+ST-reolink_cam-GV18-NAME = AI Animal Supported
+ST-reolink_cam-GV19-NAME = Push Enabled
+ST-reolink_cam-GV20-NAME = FTP or Recording Enabled
+
+# Commands
+CMD-controller-DISCOVER-NAME = Discover Cameras
+CMD-controller-QUERY-NAME = Query
+CMD-controller-UPDATE_PROFILE-NAME = Update Profile
+CMD-reolink_cam-QUERY-NAME = Query Camera Status
+
+# Editor Values
+GV-BW-Bool-0 = False
+GV-BW-Bool-1 = True
+
+BOOL_ONLINE-0 = Offline
+BOOL_ONLINE-1 = Online
+BOOL_MOTION-0 = Clear
+BOOL_MOTION-1 = Motion
+BOOL_DETECTION-0 = Clear
+BOOL_DETECTION-1 = Detected
+DETECTION_TYPE-0 = Clear
+DETECTION_TYPE-1 = Motion
+DETECTION_TYPE-2 = Person
+DETECTION_TYPE-3 = Vehicle
+DETECTION_TYPE-4 = Animal
+TRI_STATE-0 = Unknown
+TRI_STATE-1 = Disabled
+TRI_STATE-2 = Enabled

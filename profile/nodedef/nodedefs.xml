@@ -1,27 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <nodeDefs>
 
-  <nodeDef id="reolink_ctrl" nodeType="1" programName="Reolink Controller">
-    <editors />
-    <stb>
-      <st id="ST" editor="ST" />
-    </stb>
+  <nodeDef id="controller" nodeType="1" nls="controller">
+    <sts>
+      <st id="ST" editor="BOOL_ONLINE" />
+    </sts>
     <cmds>
-      <cmd id="DISCOVER" />
+      <sends />
+      <accepts>
+        <cmd id="DISCOVER" />
+        <cmd id="QUERY" />
+        <cmd id="UPDATE_PROFILE" />
+      </accepts>
     </cmds>
   </nodeDef>
 
-  <nodeDef id="reolink_cam" nodeType="2" programName="Reolink Device/Channel">
-    <editors />
-    <stb>
+  <nodeDef id="reolink_cam" nodeType="2" nls="reolink_cam">
+    <sts>
       <st id="ST" editor="BOOL_ONLINE" />
       <st id="GV0" editor="BOOL_MOTION" />
       <st id="GV1" editor="BOOL_DETECTION" />
       <st id="GV2" editor="BOOL_DETECTION" />
       <st id="GV3" editor="BOOL_DETECTION" />
-    </stb>
+      <st id="GV4" editor="DETECTION_TYPE" />
+      <st id="GV5" editor="I_SECONDS" />
+      <st id="GV6" editor="I_SECONDS" />
+      <st id="GV7" editor="I_HHMMSS" />
+      <st id="GV8" editor="I_HHMMSS" />
+      <st id="GV9" editor="I_HOUR" />
+      <st id="GV10" editor="I_MINUTE_SECOND" />
+      <st id="GV11" editor="I_MINUTE_SECOND" />
+      <st id="GV12" editor="I_HOUR" />
+      <st id="GV13" editor="I_MINUTE_SECOND" />
+      <st id="GV14" editor="I_MINUTE_SECOND" />
+      <st id="GV15" editor="TRI_STATE" />
+      <st id="GV16" editor="TRI_STATE" />
+      <st id="GV17" editor="TRI_STATE" />
+      <st id="GV18" editor="TRI_STATE" />
+      <st id="GV19" editor="TRI_STATE" />
+      <st id="GV20" editor="TRI_STATE" />
+    </sts>
     <cmds>
-      <cmd id="QUERY" />
+      <sends />
+      <accepts>
+        <cmd id="QUERY" />
+      </accepts>
     </cmds>
   </nodeDef>
 

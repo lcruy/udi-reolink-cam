@@ -1,0 +1,23 @@
+{
+  "name": "Reolink Motion Server",
+  "shortName": "Reolink",
+  "version": "1.0.32",
+  "description": "Captures instant motion and AI detection events from Reolink devices using hybrid webhook listeners and long-polling.",
+  "author": "Custom Developer",
+  "credits": [
+    {
+      "title": "Reolink Motion Server",
+      "author": "Custom Developer",
+      "version": "1.0.32"
+    }
+  ],
+  "license": "MIT",
+  "repository": "https://github.com",
+  "language": "python3",
+  "executable": "reolink_server.py",
+  "api": "ws",
+  "profile_version": "1.0.12",
+  "install": "install.sh"
+}
+
+

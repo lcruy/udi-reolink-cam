@@ -1,20 +1,45 @@
 {
   "name": "Reolink Motion Server",
   "shortName": "Reolink",
-  "version": "1.0.0",
-  "description": "Captures instant motion and AI detection events from Reolink cameras using hybrid webhook listeners and long-polling.",
+  "version": "1.0.32",
+  "description": "Captures instant motion and AI detection events from Reolink devices using hybrid webhook listeners and long-polling.",
   "author": "Custom Developer",
+  "credits": [
+    {
+      "title": "Reolink Motion Server",
+      "author": "Custom Developer",
+      "version": "1.0.32"
+    }
+  ],
   "license": "MIT",
   "repository": "https://github.com",
   "language": "python3",
   "executable": "reolink_server.py",
   "api": "ws",
-  "profile_version": "1.0.0",
-  "install": "pip3 install reolink-aio aiohttp udi_interface",
+  "profile_version": "1.0.12",
+  "install": "install.sh",
   "customParams": {
-    "eisy_ip": "192.168.1.100",
-    "cam1_ip": "192.168.1.50",
-    "cam1_user": "admin",
-    "cam1_password": "yourpassword"
+    "eisy_ip": "",
+    "camera01_ip": "",
+    "camera01_user": "",
+    "camera01_password": "",
+    "event_subscription_enabled": "true",
+    "event_renewal_seconds": "1800",
+    "event_debounce_seconds": "1",
+    "ftp_url": "",
+    "ftp_port": "21",
+    "ftp_user": "",
+    "ftp_password": "",
+    "capture_snapshots": "true",
+    "capture_stream": "false",
+    "capture_filter": "all",
+    "capture_cooldown_seconds": "120",
+    "snapshot_count": "5",
+    "snapshot_interval_seconds": "2",
+    "stream_seconds": "20",
+    "stream_type": "sub",
+    "rtsp_port": "554",
+    "ffmpeg_path": "ffmpeg",
+    "auto_install_ffmpeg": "true"
   }
 }
