@@ -1,25 +1,33 @@
 #!/usr/bin/env bash
+set -e
 
 echo "========================================================================="
-echo " Starting Reolink Custom Node Server Dependency Installation Engine"
+echo " Deploying Clean Virtual Environment for Reolink Version 1.0.32"
 echo "========================================================================="
 
-# Force the execution environment to use the local virtual environment pip binary
-if [ -f ./venv/bin/pip ]; then
-  PIP_CMD="./venv/bin/pip"
-else
-  PIP_CMD="pip3"
+# Clean carriage returns out of line buffers
+if command -v sed &> /dev/null; then
+  sed -i 's/\r$//' reolink_server.py
+  sed -i 's/\r$//' reolink_nodes.py
+  sed -i 's/\r$//' install.sh
+  sed -i 's/\r$//' start.sh
 fi
 
-echo "Targeting Python installer binary: $PIP_CMD"
+# Build local sandbox environment folder structure
+if [ ! -d "./venv" ]; then
+  python3 -m venv venv
+fi
 
-# Upgrade pip to guarantee wheel package building capabilities
-$PIP_CMD install --upgrade pip
+PIP_CMD="./venv/bin/pip"
+chmod +x reolink_server.py
+chmod +x start.sh
 
-# Install the exact library architectures required for operation
-echo "Downloading core integration modules from PyPI..."
-$PIP_CMD install reolink-aio aiohttp udi_interface
+# Install python components
+"$PIP_CMD" install --upgrade pip
+"$PIP_CMD" install reolink-aio aiohttp udi_interface
 
 echo "========================================================================="
-echo " Prerequisite installation finalized successfully!"
+echo " Environment preparation finalized successfully!"
 echo "========================================================================="
+
+

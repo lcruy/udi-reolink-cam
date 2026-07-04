@@ -2,21 +2,39 @@
 <editors>
 
   <editor id="BOOL_ONLINE">
-    <range uom="2" subset="0,1" />
-    <value id="0" text="Offline" />
-    <value id="1" text="Online" />
+    <range uom="2" subset="0,1" nls="BOOL_ONLINE" />
   </editor>
 
   <editor id="BOOL_MOTION">
-    <range uom="2" subset="0,1" />
-    <value id="0" text="Clear" />
-    <value id="1" text="Motion" />
+    <range uom="2" subset="0,1" nls="BOOL_MOTION" />
   </editor>
 
   <editor id="BOOL_DETECTION">
-    <range uom="2" subset="0,1" />
-    <value id="0" text="Clear" />
-    <value id="1" text="Detected" />
+    <range uom="2" subset="0,1" nls="BOOL_DETECTION" />
+  </editor>
+
+  <editor id="DETECTION_TYPE">
+    <range uom="25" subset="0,1,2,3,4" nls="DETECTION_TYPE" />
+  </editor>
+
+  <editor id="TRI_STATE">
+    <range uom="25" subset="0,1,2" nls="TRI_STATE" />
+  </editor>
+
+  <editor id="I_SECONDS">
+    <range uom="56" min="0" max="3600" step="1" prec="0" />
+  </editor>
+
+  <editor id="I_HHMMSS">
+    <range uom="56" min="0" max="235959" step="1" prec="0" />
+  </editor>
+
+  <editor id="I_HOUR">
+    <range uom="56" min="0" max="23" step="1" prec="0" />
+  </editor>
+
+  <editor id="I_MINUTE_SECOND">
+    <range uom="56" min="0" max="59" step="1" prec="0" />
   </editor>
 
 </editors>

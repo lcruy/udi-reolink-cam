@@ -1,228 +1,353 @@
 #!/usr/bin/env python3
-"""
-Reolink Unified Multi-Host Node Server for Universal Devices eisy.
-Supports Standalone Cameras and NVR Channels simultaneously via
-Hybrid Webhook (Instant) and Long-Polling (Fallback) architectures.
-"""
 
+import os
+import signal
+import subprocess
 import sys
-import asyncio
-from aiohttp import web
-from udi_interface import Interface, Node, LOGGER
-from reolink_aio.api import Host
+import time
+from urllib.parse import urlparse, unquote
 
-class ReolinkDeviceNode(Node):
-    """Represents either a standalone camera OR an individual channel on an NVR."""
-    id = 'reolink_cam'
-    drivers = [
-        {'driver': 'ST', 'value': 0, 'uom': 2},    # Device Online Status (0=Offline, 1=Online)
-        {'driver': 'GV0', 'value': 0, 'uom': 2},   # General Motion (0=Clear, 1=Active)
-        {'driver': 'GV1', 'value': 0, 'uom': 2},   # AI Person Detection (0=Clear, 1=Active)
-        {'driver': 'GV2', 'value': 0, 'uom': 2},   # AI Vehicle Detection (0=Clear, 1=Active)
-        {'driver': 'GV3', 'value': 0, 'uom': 2}    # AI Pet Detection (0=Clear, 1=Active)
-    ]
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+VENV_PYTHON = os.path.join(SCRIPT_DIR, 'venv', 'bin', 'python3')
+STARTUP_LOG = os.path.join(SCRIPT_DIR, 'logs', 'startup.log')
+LOCK_FILE = os.path.join(SCRIPT_DIR, 'reolink_server.pid')
+VERSION = '1.0.32'
 
-    def __init__(self, polyglot, primary, address, name, channel_id, host_api):
-        super(ReolinkDeviceNode, self).__init__(polyglot, primary, address, name)
-        self.channel_id = channel_id
-        self.host_api = host_api  # Shared or standalone reolink-aio Host instance
 
-    def update_states(self):
-        """Extracts states from the parent API host based on its hardware type."""
+def startup_log(message):
+    os.makedirs(os.path.dirname(STARTUP_LOG), exist_ok=True)
+    with open(STARTUP_LOG, 'a', encoding='utf-8') as log_file:
+        log_file.write(message + '\n')
+
+
+def process_running(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def terminate_duplicate_processes():
+    if os.name == 'nt':
+        return
+
+    current_pid = os.getpid()
+    try:
+        result = subprocess.run(
+            ['pgrep', '-f', 'reolink_server.py'],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5
+        )
+    except Exception as err:
+        startup_log(f"Unable to scan for duplicate Reolink processes: {err!r}")
+        return
+
+    for raw_pid in result.stdout.split():
         try:
-            if self.host_api.is_nvr:
-                # NVR Mode: Extract states using the specific channel index
-                is_online = 1 if self.host_api.camera_online(self.channel_id) else 0
-                motion = 1 if self.host_api.motion_detected(self.channel_id) else 0
-                person = 1 if self.host_api.ai_detected('person', self.channel_id) else 0
-                vehicle = 1 if self.host_api.ai_detected('vehicle', self.channel_id) else 0
-                pet = 1 if self.host_api.ai_detected('pet', self.channel_id) else 0
-            else:
-                # Standalone Camera Mode: Query master properties directly
-                is_online = 1 if self.host_api.on_line else 0
-                motion = 1 if self.host_api.motion_detected else 0
-                person = 1 if self.host_api.ai_detected('person') else 0
-                vehicle = 1 if self.host_api.ai_detected('vehicle') else 0
-                pet = 1 if self.host_api.ai_detected('pet') else 0
-
-            self.setDriver('ST', is_online)
-            self.setDriver('GV0', motion)
-            self.setDriver('GV1', person)
-            self.setDriver('GV2', vehicle)
-            self.setDriver('GV3', pet)
-            LOGGER.debug(f"Updated {self.name} (Ch:{self.channel_id}) -> "
-                         f"Motion: {motion}, Person: {person}, Vehicle: {vehicle}, Pet: {pet}")
-        except Exception as e:
-            LOGGER.error(f"Error parsing states for device {self.name}: {str(e)}")
-
-
-class ReolinkHostManager(object):
-    """Manages connection, webhook listener, and fallback polling loop for a single Host (NVR or Cam)."""
-    def __init__(self, polyglot, ip, username, password, eisy_ip, webhook_port, host_index):
-        self.poly = polyglot
-        self.ip = ip
-        self.username = username
-        self.password = password
-        self.eisy_ip = eisy_ip
-        self.webhook_port = webhook_port
-        self.host_index = host_index
-        self.host_api = None
-        self.child_nodes = {}
-        self.tasks = []
-        self.keep_running = True
-
-    async def start_services(self):
+            pid = int(raw_pid)
+        except ValueError:
+            continue
+        if pid == current_pid:
+            continue
         try:
-            # 1. Connect to the host hardware
-            self.host_api = Host(self.ip, self.username, self.password, port=8000)
-            await self.host_api.get_host_data()
-            LOGGER.info(f"Connected to Reolink Host: {self.host_api.model} (Is NVR: {self.host_api.is_nvr})")
+            startup_log(f"Stopping duplicate Reolink process PID {pid}.")
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
 
-            # 2. Dynamically build child nodes based on device type
-            if self.host_api.is_nvr:
-                for channel_id in self.host_api.channels:
-                    addr = f"h{self.host_index}ch{channel_id}"  # Unique address format e.g. h1ch0
-                    cam_name = self.host_api.camera_name(channel_id) or f"NVR Ch {channel_id}"
-                    
-                    if not self.poly.getNode(addr):
-                        node = ReolinkDeviceNode(self.poly, 'controller', addr, cam_name, channel_id, self.host_api)
-                        self.poly.addNode(node)
-                        self.child_nodes[channel_id] = node
-            else:
-                addr = f"h{self.host_index}cam"
-                cam_name = self.host_api.camera_name(0) or f"Cam {self.host_api.model}"
-                
-                if not self.poly.getNode(addr):
-                    node = ReolinkDeviceNode(self.poly, 'controller', addr, cam_name, 0, self.host_api)
-                    self.poly.addNode(node)
-                    self.child_nodes[0] = node
-
-            # Initial state sync
-            await self.host_api.get_states()
-            for node in self.child_nodes.values():
-                node.update_states()
-
-            # 3. Spin up simultaneous background tasks
-            self.tasks = [
-                asyncio.create_task(self.start_webhook_listener()),
-                asyncio.create_task(self.start_long_poll_fallback()),
-                asyncio.create_task(self.register_webhook_target())
-            ]
-
-        except Exception as e:
-            LOGGER.error(f"Failed to operationalize Reolink Host {self.ip}: {str(e)}")
-
-    async def start_webhook_listener(self):
-        """Instantiates a local HTTP server to receive instant ONVIF push payloads."""
-        app = web.Application()
-        app.router.add_post(f'/webhook/host_{self.host_index}', self.handle_webhook)
-        
-        runner = web.AppRunner(app)
-        await runner.setup()
-        site = web.TCPSite(runner, '0.0.0.0', self.webhook_port)
-        
-        LOGGER.info(f"Webhook listener armed for Host {self.host_index} on port {self.webhook_port}")
-        await site.start()
-        
-        while self.keep_running:
-            await asyncio.sleep(1)
-
-    async def handle_webhook(self, request):
-        """Processes instant camera triggers by querying states immediately."""
-        try:
-            await self.host_api.get_states()
-            for node in self.child_nodes.values():
-                node.update_states()
-            return web.Response(text="OK", status=200)
-        except Exception as e:
-            LOGGER.error(f"Error processing webhook on Host index {self.host_index}: {str(e)}")
-            return web.Response(status=500)
-
-    async def register_webhook_target(self):
-        """Instructs the target hardware where to transmit its real-time event updates."""
-        try:
-            webhook_url = f"http://{self.eisy_ip}:{self.webhook_port}/webhook/host_{self.host_index}"
-            await self.host_api.subscribe(webhook_url)
-            LOGGER.info(f"Registered webhook subscription target: {webhook_url}")
-        except Exception as e:
-            LOGGER.warning(f"ONVIF webhook subscription rejected by host {self.ip} (Using polling fallback): {str(e)}")
-
-    async def start_long_poll_fallback(self):
-        """A 30-second poll fallback loop to keep states synchronized across networks."""
-        while self.keep_running:
-            try:
-                await self.host_api.get_states()
-                for node in self.child_nodes.values():
-                    node.update_states()
-            except Exception as e:
-                LOGGER.error(f"Fallback polling routine failed for host {self.ip}: {str(e)}")
-            await asyncio.sleep(30)
-
-    def stop(self):
-        self.keep_running = False
-        for task in self.tasks:
-            task.cancel()
-        if self.host_api:
-            asyncio.run(self.host_api.logout())
+    time.sleep(2)
 
 
-class ReolinkController(object):
+def acquire_process_lock():
+    try:
+        with open(LOCK_FILE, 'r', encoding='utf-8') as lock_file:
+            existing_pid = int(lock_file.read().strip())
+    except (FileNotFoundError, ValueError):
+        existing_pid = None
+
+    if existing_pid and existing_pid != os.getpid() and process_running(existing_pid):
+        startup_log(
+            f"Existing Reolink lock file referenced PID {existing_pid}; "
+            "continuing startup and refreshing the lock."
+        )
+
+    with open(LOCK_FILE, 'w', encoding='utf-8') as lock_file:
+        lock_file.write(str(os.getpid()))
+
+
+startup_log(f"Reolink startup bootstrap version {VERSION} using {sys.executable}.")
+
+if os.path.exists(VENV_PYTHON) and os.path.abspath(sys.executable) != os.path.abspath(VENV_PYTHON):
+    startup_log(f"Switching to virtual environment Python: {VENV_PYTHON}.")
+    os.execv(VENV_PYTHON, [VENV_PYTHON, os.path.abspath(__file__)] + sys.argv[1:])
+
+terminate_duplicate_processes()
+acquire_process_lock()
+startup_log("Startup lock acquired; importing node server dependencies.")
+
+try:
+    import udi_interface
+    from udi_interface import LOGGER, Node
+
+    from reolink_nodes import ReolinkHostManager
+except Exception as err:
+    startup_log(f"Startup import failed using {sys.executable}: {err!r}")
+    raise
+
+startup_log("Startup imports completed.")
+
+
+class ReolinkController(Node):
     """The master Polyglot interface managing configuration and server initialization."""
-    def __init__(self, polyglot):
+    id = 'controller'
+    drivers = [{'driver': 'ST', 'value': 0, 'uom': 2}]
+    commands = {
+        'DISCOVER': 'discover',
+        'QUERY': 'query',
+        'UPDATE_PROFILE': 'update_profile',
+    }
+
+    def __init__(self, polyglot, primary, address, name):
+        super().__init__(polyglot, primary, address, name)
         self.poly = polyglot
-        self.name = 'Reolink Multi-Host Controller'
-        self.address = 'controller'
         self.hosts = []
+        self.started = False
+        self.last_config = {}
 
         self.poly.subscribe(self.poly.CUSTOMPARAMS, self.parameter_handler)
         self.poly.subscribe(self.poly.START, self.start)
-        self.poly.subscribe(self.poly.STOP, self.stop)
+        self.poly.subscribe(self.poly.STOP, self.shutdown)
 
     def start(self):
+        if self.started:
+            LOGGER.debug("Reolink controller start requested after it was already ready.")
+            return
+
         LOGGER.info("Starting Reolink Unified Multi-Host Node Server...")
+        if not self.poly.getNode(self.address):
+            self.poly.addNode(self)
         self.poly.updateProfile()
+        self.setDriver('ST', 1)
         self.poly.ready()
+        self.started = True
 
     def parameter_handler(self, config):
-        eisy_ip = config.get('eisy_ip')
+        self.last_config = dict(config or {})
+        eisy_ip = str(self._config_value(config, 'eisy_ip', '') or '').strip()
         if not eisy_ip:
             LOGGER.error("Configuration Missing: 'eisy_ip' must be specified in Custom Parameters.")
             return
 
-        # Dynamically loop and parse multiple host definitions (host1_ip, host2_ip, etc.)
-        host_index = 1
+        # Dynamically loop and parse multiple camera definitions (camera01_ip, camera02_ip, etc.)
+        camera_index = 1
         base_port = 8089  
         
         # Stop existing managers if updating parameters live
-        self.stop()
+        self.stop_hosts()
         self.hosts.clear()
 
-        while f'host{host_index}_ip' in config:
-            ip = config[f'host{host_index}_ip']
-            user = config.get(f'host{host_index}_user', 'admin')
-            pwd = config.get(f'host{host_index}_password', 'password')
+        # Format index as a zero-padded string (e.g., 1 -> "01", 10 -> "10")
+        while True:
+            cam_prefix = f'camera{camera_index:02d}'
+            legacy_prefix = f'cam{camera_index}'
 
-            LOGGER.info(f"Spawning host manager for Entry #{host_index} ({ip})")
-            manager = ReolinkHostManager(self.poly, ip, user, pwd, eisy_ip, base_port, host_index)
+            if self._config_value(config, f'{cam_prefix}_ip') is not None:
+                ip_key = f'{cam_prefix}_ip'
+                user_key = f'{cam_prefix}_user'
+                password_key = f'{cam_prefix}_password'
+                missing_label = cam_prefix
+            elif self._config_value(config, f'{legacy_prefix}_ip') is not None:
+                ip_key = f'{legacy_prefix}_ip'
+                user_key = f'{legacy_prefix}_user'
+                password_key = f'{legacy_prefix}_password'
+                missing_label = legacy_prefix
+            else:
+                break
             
-            # Initialize async loop inside the system background thread worker
-            asyncio.run(manager.start_services())
+            ip = str(self._config_value(config, ip_key, '') or '').strip()
+            user = str(self._config_value(config, user_key, '') or '').strip()
+            pwd = str(self._config_value(config, password_key, '') or '')
+            if not ip or not user or not pwd:
+                LOGGER.error(
+                    "Configuration Missing: %s_ip, %s_user, and %s_password must all be set in Custom Parameters.",
+                    missing_label,
+                    missing_label,
+                    missing_label
+                )
+                camera_index += 1
+                base_port += 1
+                continue
+            poll_interval = self._int_param(config, 'poll_interval', 5, 1, 300)
+            motion_hold_seconds = self._int_param(config, 'motion_hold_seconds', 120, 0, 3600)
+            event_debounce_seconds = self._int_param(config, 'event_debounce_seconds', 1, 0, 60)
+            capture_cooldown_seconds = self._int_param(
+                config,
+                'capture_cooldown_seconds',
+                motion_hold_seconds,
+                0,
+                3600
+            )
+            ftp_settings = self._ftp_settings(config)
+            capture_snapshots = self._bool_param(config, 'capture_snapshots', False)
+            capture_stream = self._bool_param(config, 'capture_stream', False)
+
+            LOGGER.info("Spawning host manager for camera entry #%02d.", camera_index)
+            
+            # Pass camera_index directly so node sub-addresses match (e.g. h1ch0, h2cam)
+            manager = ReolinkHostManager(self.poly, ip, user, pwd, eisy_ip, base_port, camera_index)
+            manager.poll_interval = poll_interval
+            manager.event_subscription_enabled = self._bool_param(config, 'event_subscription_enabled', True)
+            manager.event_renewal_seconds = self._int_param(config, 'event_renewal_seconds', 1800, 60, 86400)
+            manager.event_debounce_seconds = event_debounce_seconds
+            manager.motion_hold_seconds = motion_hold_seconds
+            manager.capture_cooldown_seconds = capture_cooldown_seconds
+            manager.ftp_host = ftp_settings['host']
+            manager.ftp_port = ftp_settings['port']
+            manager.ftp_user = ftp_settings['user']
+            manager.ftp_password = ftp_settings['password']
+            manager.ftp_directory = ftp_settings['directory']
+            manager.capture_snapshots = capture_snapshots
+            manager.capture_stream = capture_stream
+            manager.snapshot_count = self._int_param(config, 'snapshot_count', 5, 1, 60)
+            manager.snapshot_interval_seconds = self._int_param(config, 'snapshot_interval_seconds', 2, 1, 60)
+            manager.stream_seconds = self._int_param(config, 'stream_seconds', 20, 5, 600)
+            manager.stream_type = self._stream_type(config)
+            manager.rtsp_port = self._int_param(config, 'rtsp_port', 554, 1, 65535)
+            manager.ffmpeg_path = str(self._config_value(config, 'ffmpeg_path', 'ffmpeg') or 'ffmpeg').strip()
+            manager.auto_install_ffmpeg = self._bool_param(config, 'auto_install_ffmpeg', True)
+            manager.capture_filter = self._capture_filter(config)
+
+            if capture_snapshots or capture_stream:
+                if manager.ftp_host:
+                    LOGGER.info(
+                        "Capture enabled for camera entry #%02d: snapshots=%s stream=%s filter=%s ffmpeg=%s ftp_configured=%s directory_configured=%s",
+                        camera_index, capture_snapshots, capture_stream, manager.capture_filter,
+                        manager.ffmpeg_path, bool(manager.ftp_host),
+                        bool(manager.ftp_directory)
+                    )
+                else:
+                    LOGGER.warning(
+                        "Capture is enabled for camera entry #%02d, but ftp_url or ftp_host is not configured.",
+                        camera_index
+                    )
+            
+            manager.start()
             self.hosts.append(manager)
             
-            host_index += 1
+            camera_index += 1
             base_port += 1
 
-    def stop(self):
+        if not self.hosts:
+            LOGGER.warning("No cameras configured. Add camera01_ip/camera01_user/camera01_password custom parameters.")
+
+    def _int_param(self, config, key, default, minimum, maximum):
+        try:
+            value = int(self._config_value(config, key, default))
+        except (TypeError, ValueError):
+            LOGGER.warning("Invalid %s custom parameter; using %s.", key, default)
+            return default
+        return max(minimum, min(maximum, value))
+
+    def _bool_param(self, config, key, default=False):
+        value = self._config_value(config, key, default)
+        if isinstance(value, bool):
+            return value
+        if value is None:
+            return default
+        return str(value).strip().lower() in ('1', 'true', 'yes', 'on', 'y')
+
+    def _stream_type(self, config):
+        value = str(self._config_value(config, 'stream_type', 'sub') or 'sub').strip().lower()
+        return 'main' if value == 'main' else 'sub'
+
+    def _capture_filter(self, config):
+        value = str(self._config_value(config, 'capture_filter', 'all') or 'all').strip().lower()
+        if value in ('ai', 'smart', 'object', 'objects'):
+            return 'ai'
+        return 'all'
+
+    def _config_value(self, config, key, default=None):
+        if key in config:
+            return config.get(key)
+        dashed_key = key.replace('_', '-')
+        if dashed_key in config:
+            return config.get(dashed_key)
+        return default
+
+    def _ftp_settings(self, config):
+        raw_url = str(self._config_value(config, 'ftp_url') or self._config_value(config, 'ftp_host') or '').strip()
+        user = str(self._config_value(config, 'ftp_user') or '').strip()
+        password = str(self._config_value(config, 'ftp_password') or '')
+        directory = str(self._config_value(config, 'ftp_directory') or '').strip().strip('/')
+        port = self._int_param(config, 'ftp_port', 21, 1, 65535)
+        host = raw_url
+
+        if raw_url.startswith('ftp://'):
+            parsed = urlparse(raw_url)
+            host = parsed.hostname or ''
+            if parsed.port:
+                port = parsed.port
+            if not user and parsed.username:
+                user = unquote(parsed.username)
+            if not password and parsed.password:
+                password = unquote(parsed.password)
+            if parsed.path and not directory:
+                directory = parsed.path.strip('/')
+
+        return {
+            'host': host.strip(),
+            'port': port,
+            'user': user,
+            'password': password,
+            'directory': directory,
+        }
+
+    def discover(self, command=None):
+        LOGGER.info("Discover command requested from Admin Console.")
+        if not self.last_config:
+            LOGGER.warning("Discover requested before custom parameters were received.")
+            return
+        self.parameter_handler(self.last_config)
+
+    def query(self, command=None):
+        LOGGER.info("Controller query requested from Admin Console.")
+        self.setDriver('ST', 1)
+        for manager in self.hosts:
+            manager.query()
+
+    def update_profile(self, command=None):
+        LOGGER.info("Update Profile command requested from Admin Console.")
+        self.poly.updateProfile()
+
+    def stop_hosts(self):
         LOGGER.info("Stopping Reolink background monitoring engines...")
         for manager in self.hosts:
             manager.stop()
+        self.hosts.clear()
+
+    def shutdown(self):
+        LOGGER.info("Received PG3 stop. Reolink node server is exiting.")
+        self.stop_hosts()
+        try:
+            if os.path.exists(LOCK_FILE):
+                os.remove(LOCK_FILE)
+        except OSError:
+            pass
+        os._exit(0)
 
 
 if __name__ == "__main__":
     try:
-        polyglot = Interface([])
-        polyglot.start('1.0.0')
-        control = ReolinkController(polyglot)
-        polyglot.run()
+        polyglot = udi_interface.Interface([])
+        controller = ReolinkController(polyglot, 'controller', 'controller', 'Reolink Controller')
+        LOGGER.info("Reolink node server version %s starting with PID %s.", VERSION, os.getpid())
+        polyglot.start(VERSION)
+        controller.start()
+        polyglot.runForever()
     except (KeyboardInterrupt, SystemExit):
-        sys.exit(0)
+        pass
+    except Exception as err:
+        LOGGER.exception("Reolink node server failed to start: %s", err)
